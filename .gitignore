@@ -1,0 +1,52 @@
+# Ambiente virtual
+.venv/
+venv/
+env/
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+*.egg-info/
+.eggs/
+dist/
+build/
+
+# Banco local (contém tokens e dados de sessão)
+rfid_config.db
+*.db
+*.sqlite
+*.sqlite3
+*.db-journal
+*.db-wal
+*.db-shm
+
+# Hash de integridade gerado na execução
+.arquivo_hash.txt
+
+# SDK do fabricante (binários, .vs, .git interno)
+SDK/
+
+# Segredos
+.env
+.env.*
+!.env.example
+
+# IDE / SO
+.idea/
+.vscode/
+*.swp
+.DS_Store
+Thumbs.db
+
+# Logs e cache
+*.log
+.pytest_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Scripts temporários locais
+_patch_*.py
+test_write.py

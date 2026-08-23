@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <title>RFID Cliente — Arquitetura</title>
+  <style>
+    @page { size: A4; margin: 16mm 16mm 18mm 16mm; }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      font-family: "Segoe UI", Calibri, Arial, sans-serif;
+      font-size: 10.5pt;
+      line-height: 1.4;
+      color: #1a1a1a;
+    }
+    h1 {
+      font-size: 18pt;
+      font-weight: 700;
+      margin: 0 0 4px 0;
+      color: #0f2744;
+    }
+    h2 {
+      font-size: 12pt;
+      font-weight: 700;
+      color: #0f2744;
+      border-bottom: 1.5px solid #0f2744;
+      padding-bottom: 3px;
+      margin: 18px 0 8px 0;
+      page-break-after: avoid;
+    }
+    h3 {
+      font-size: 10.5pt;
+      font-weight: 700;
+      color: #1e4a73;
+      margin: 12px 0 4px 0;
+      page-break-after: avoid;
+    }
+    p { margin: 0 0 8px 0; }
+    .subtitle { color: #4a5568; font-size: 10.5pt; margin-bottom: 2px; }
+    .meta { color: #6b7280; font-size: 9pt; margin-bottom: 14px; }
+    .box {
+      border: 1px solid #c5d0dc;
+      background: #f7f9fb;
+      padding: 8px 10px;
+      margin: 8px 0;
+    }
+    .layers {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 6px;
+      margin: 8px 0 10px 0;
+    }
+    .layer {
+      border: 1px solid #9bb0c4;
+      padding: 7px 10px;
+      page-break-inside: avoid;
+    }
+    .layer strong { color: #0f2744; }
+    .layer .path { color: #5b6b7c; font-family: Consolas, "Courier New", monospace; font-size: 9pt; }
+    .flow {
+      font-family: Consolas, "Courier New", monospace;
+      font-size: 9pt;
+      background: #f4f6f8;
+      border: 1px solid #d0d7de;
+      padding: 10px 12px;
+      white-space: pre;
+      line-height: 1.35;
+      margin: 6px 0 10px 0;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 6px 0 10px 0;
+      font-size: 9.5pt;
+      page-break-inside: avoid;
+    }
+    th, td {
+      border: 1px solid #c5d0dc;
+      padding: 4px 7px;
+      text-align: left;
+      vertical-align: top;
+    }
+    th {
+      background: #0f2744;
+      color: #fff;
+      font-weight: 600;
+    }
+    tr:nth-child(even) td { background: #f4f7fa; }
+    ul { margin: 4px 0 8px 18px; padding: 0; }
+    li { margin: 2px 0; }
+    code {
+      font-family: Consolas, "Courier New", monospace;
+      font-size: 9pt;
+      background: #eef2f6;
+      padding: 0 3px;
+    }
+    .note { color: #4a5568; font-size: 9.5pt; }
+    .footer {
+      margin-top: 16px;
+      padding-top: 6px;
+      border-top: 1px solid #c5d0dc;
+      color: #6b7280;
+      font-size: 8.5pt;
+    }
+  </style>
+</head>
+<body>
+
+  <h1>RFID Cliente — Arquitetura</h1>
+  <p class="subtitle">Documentação resumida, simples e objetiva</p>
+  <p class="meta">Aplicação Python com Arquitetura Limpa · ponto de entrada: <code>main.py</code></p>
+
+  <h2>1. Objetivo</h2>
+  <p>
+    Cliente local para leitura de etiquetas RFID pela porta serial e envio dos dados a uma API HTTP.
+    O sistema autentica o dispositivo, registra o leitor, sincroniza configuração operacional,
+    envia leituras e heartbeat, e persiste o estado em SQLite.
+  </p>
+
+  <h2>2. Visão geral</h2>
+  <div class="flow">Leitor RFID (serial)  →  Cliente Python  →  API HTTP (HTTPS)
+     Invelion UHF E710                 main.py
+     ou Arduino RC522 (texto)          SQLite rfid_config.db</div>
+  <p class="note">
+    Dependências declaradas no código: <code>pyserial</code> e <code>requests</code>.
+    Baudrate padrão Invelion RS232: <code>115200</code>. Heartbeat padrão: <code>30</code> segundos.
+  </p>
+
+  <h2>3. Camadas</h2>
+  <p>A composição de dependências ocorre em <code>main.py</code>. As camadas internas dependem de interfaces, não de implementações concretas.</p>
+
+  <div class="layers">
+    <div class="layer">
+      <strong>Apresentação</strong>
+      <span class="path"> · presentation/</span><br />
+      <code>CLI</code>: loop de leitura, fila de envio, heartbeat e retry em threads.
+    </div>
+    <div class="layer">
+      <strong>Aplicação</strong>
+      <span class="path"> · application/use_cases/</span><br />
+      Casos de uso: ler RFID, enviar tag à API, registrar dispositivo.
+    </div>
+    <div class="layer">
+      <strong>Domínio</strong>
+      <span class="path"> · domain/</span><br />
+      Entidades, interfaces e regra de presença da tag. Sem I/O.
+    </div>
+    <div class="layer">
+      <strong>Infraestrutura</strong>
+      <span class="path"> · infrastructure/</span><br />
+      Serial, protocolo Invelion, HTTP, autenticação, SQLite, configuração.
+    </div>
+  </div>
+
+  <h2>4. Domínio</h2>
+  <h3>Entidades</h3>
+  <table>
+    <tr><th>Entidade</th><th>Arquivo</th><th>Função</th></tr>
+    <tr><td><code>RFIDTag</code></td><td>domain/entities/rfid_tag.py</td><td>Etiqueta (UID, EPC, RSSI, porta de antena).</td></tr>
+    <tr><td><code>RFIDReading</code></td><td>domain/entities/rfid_reading.py</td><td>Leitura com tag, timestamp e dados brutos.</td></tr>
+    <tr><td><code>DeviceInfo</code></td><td>domain/entities/device_info.py</td><td>Dados coletados do leitor e do adaptador USB.</td></tr>
+    <tr><td><code>ReaderConfig</code></td><td>domain/entities/reader_config.py</td><td>Parâmetros RF/inventário (antenas, potência, deduplicação).</td></tr>
+  </table>
+
+  <h3>Interfaces</h3>
+  <table>
+    <tr><th>Interface</th><th>Implementação usada em produção</th></tr>
+    <tr><td><code>IRFIDReader</code></td><td><code>SerialRFIDReader</code></td></tr>
+    <tr><td><code>ISerialPort</code></td><td><code>SerialPortAdapter</code></td></tr>
+    <tr><td><code>IAPIClient</code></td><td><code>HTTPAPIClient</code></td></tr>
+    <tr><td><code>IConfigRepository</code></td><td><code>SQLiteConfigRepository</code> (padrão). Existe também <code>MySQLConfigRepository</code>.</td></tr>
+  </table>
+
+  <h3>Serviço de domínio</h3>
+  <p>
+    <code>TagPresenceFilter</code>: uma emissão por aproximação da mesma EPC.
+    Enquanto a tag permanece no campo, duplicatas são suprimidas.
+    Nova emissão só após ausência prolongada (timeout + polls sem leitura).
+  </p>
+
+  <h2>5. Casos de uso</h2>
+  <table>
+    <tr><th>Caso de uso</th><th>Contrato</th></tr>
+    <tr><td><code>ReadRFIDUseCase</code></td><td>Se o leitor está conectado, retorna <code>RFIDReading</code> ou <code>None</code>.</td></tr>
+    <tr><td><code>SendTagToAPIUseCase</code></td><td>Envia a tag via <code>IAPIClient</code> e grava o resultado em <code>RFIDReadingRepository</code>.</td></tr>
+    <tr><td><code>RegisterDeviceUseCase</code></td><td>Monta o payload de <code>DeviceInfo</code> e chama <code>register_device</code>.</td></tr>
+  </table>
+
+  <h2>6. Infraestrutura</h2>
+  <table>
+    <tr><th>Módulo</th><th>Responsabilidade</th></tr>
+    <tr><td><code>SerialPortAdapter</code></td><td>Porta serial (pyserial).</td></tr>
+    <tr><td><code>SerialRFIDReader</code></td><td>Leitura: modo texto (Arduino) ou inventário Invelion (comando 0x89).</td></tr>
+    <tr><td><code>invelion_protocol</code></td><td>Firmware, temperatura, endereço, inventário UHF E710.</td></tr>
+    <tr><td><code>RFIDParser</code></td><td>Parse de linhas de texto (modo Arduino/RC522).</td></tr>
+    <tr><td><code>DeviceInfoCollector</code></td><td>Coleta dados do dispositivo na conexão.</td></tr>
+    <tr><td><code>ReaderTelemetryCollector</code></td><td>Campos de telemetria para o heartbeat.</td></tr>
+    <tr><td><code>SerialActivityTracker</code></td><td>Monitoramento da atividade da porta serial.</td></tr>
+    <tr><td><code>HTTPAPIClient</code></td><td>HTTPS com verificação SSL; session pooling; sem retry HTTP.</td></tr>
+    <tr><td><code>TokenManager</code></td><td><code>device_id</code>, <code>bootstrap_token</code>, <code>session_token</code>.</td></tr>
+    <tr><td><code>IntegrityChecker</code></td><td>Hash SHA-256 de arquivos críticos (<code>main.py</code>, <code>infrastructure/</code>, <code>domain/</code>, <code>application/</code>).</td></tr>
+    <tr><td><code>AppConfig</code></td><td>Endpoint, token, antena, serial, timeout, heartbeat. Fonte: SQLite (padrão) ou variáveis de ambiente.</td></tr>
+    <tr><td><code>ReaderConfigStore</code></td><td>Cache local da config do leitor e merge da resposta do servidor.</td></tr>
+  </table>
+
+  <h2>7. Fluxo de inicialização</h2>
+  <div class="flow">1. Carrega AppConfig (SQLite; fallback env). USE_SQLITE_CONFIG=false força env.
+2. Abre SQLite rfid_config.db (tokens + config do leitor).
+3. Abre porta serial (argumento CLI ou seleção interativa).
+4. Detecta leitor Invelion (GetFirmwareVersion 0x72), salvo RFID_READER_MODE=text.
+5. Bootstrap se não houver session_token válido.
+6. GET /config/ e aplica config do leitor no cache local.
+7. Coleta DeviceInfo e POST /registro/.
+8. Inicia CLI: leitura + envio + heartbeat + retry.</div>
+  <p class="note">
+    Sem token disponível após o bootstrap, o processo encerra.
+    Endpoint de bootstrap inexistente (404) ou <code>DISABLE_BOOTSTRAP=true</code>: modo compatibilidade (token inicial).
+  </p>
+
+  <h2>8. Autenticação</h2>
+  <table>
+    <tr><th>Token</th><th>Onde fica</th><th>Uso</th></tr>
+    <tr><td>Bootstrap</td><td>SQLite <code>bootstrap_token</code> ou env/config</td><td>Primeira conexão ou renovação após expiração.</td></tr>
+    <tr><td>Sessão</td><td>SQLite <code>session_token</code></td><td>Leituras, registro, heartbeat e config após o bootstrap.</td></tr>
+  </table>
+  <p>
+    <code>device_id</code> é um UUID gerado na primeira execução e persistido.
+    O bootstrap envia <code>device_id</code>, <code>antenna_id</code> e <code>script_hash</code>.
+    O servidor devolve <code>session_token</code> (e opcionalmente <code>expires_in</code>).
+  </p>
+  <p>
+    Headers nas requisições normais: <code>X-Device-Token</code>, <code>X-Token-Type</code>
+    (<code>session</code> ou <code>bootstrap</code>), <code>X-Request-ID</code>,
+    <code>Content-Type: application/json</code>, <code>User-Agent: RFID-Client/1.0</code>.
+    Erro 401 dispara nova tentativa de bootstrap (intervalo mínimo de 60 s).
+  </p>
+
+  <h2>9. API HTTP</h2>
+  <p>
+    URLs derivadas do endpoint de leitura (<code>api_endpoint</code>), substituindo
+    <code>/leitura/</code> pelo sufixo correspondente.
+  </p>
+  <table>
+    <tr><th>Método</th><th>Sufixo</th><th>Função</th></tr>
+    <tr><td>POST</td><td><code>/bootstrap/</code></td><td>Obtém <code>session_token</code>.</td></tr>
+    <tr><td>GET</td><td><code>/config/</code></td><td>Config operacional do leitor por <code>device_id</code>.</td></tr>
+    <tr><td>POST</td><td><code>/registro/</code></td><td>Registro/reconhecimento do dispositivo.</td></tr>
+    <tr><td>POST</td><td><code>/leitura/</code></td><td>Envio da tag (<code>tag_rfid</code>, <code>antenna_id</code>, <code>timestamp</code>, opcionalmente porta, RSSI, <code>device_id</code>).</td></tr>
+    <tr><td>POST</td><td><code>/heartbeat/</code></td><td>Status <code>online</code>, telemetria serial e config aplicada. A resposta pode trazer nova config.</td></tr>
+  </table>
+  <p class="note">Sucesso HTTP aceito: 200 ou 201. HTTPS com verificação de certificado.</p>
+
+  <h2>10. Runtime da CLI</h2>
+  <table>
+    <tr><th>Thread</th><th>Comportamento</th></tr>
+    <tr><td>Principal</td><td>Loop: <code>ReadRFIDUseCase.execute()</code> a cada 10 ms. Tag lida vai para a fila.</td></tr>
+    <tr><td>Envio</td><td>Consome a fila e chama <code>SendTagToAPIUseCase</code>.</td></tr>
+    <tr><td>Heartbeat</td><td>Primeiro envio imediato; depois a cada <code>heartbeat_interval</code> (padrão 30 s).</td></tr>
+    <tr><td>Retry</td><td>A cada 30 s reenvia até 20 leituras pendentes, máximo 5 tentativas.</td></tr>
+  </table>
+
+  <h2>11. Persistência (SQLite)</h2>
+  <p>Arquivo: <code>rfid_config.db</code>.</p>
+  <table>
+    <tr><th>Tabela</th><th>Conteúdo</th></tr>
+    <tr><td><code>app_config</code></td><td>Chave/valor: endpoint, tokens, <code>device_id</code>, <code>reader_config</code>, parâmetros serial/API.</td></tr>
+    <tr><td><code>rfid_readings</code></td><td>Histórico de envio: UID, antena, timestamp, sucesso, erro, <code>retry_count</code>.</td></tr>
+  </table>
+
+  <h2>12. Hardware e modos de leitura</h2>
+  <table>
+    <tr><th>Modo</th><th>Como ativa</th><th>Descrição</th></tr>
+    <tr><td>Invelion UHF E710</td><td>Padrão (<code>RFID_READER_MODE=auto</code>)</td><td>Inventário binário; antenas SMA conforme <code>ReaderConfig</code>.</td></tr>
+    <tr><td>Texto / Arduino RC522</td><td><code>RFID_READER_MODE=text</code></td><td>Linhas seriais parseadas por <code>RFIDParser</code>. Sketch: <code>arduino_rfid_rc522.ino</code>.</td></tr>
+  </table>
+  <p class="note">
+    Config do leitor (região, potência, antenas ativas, intervalo de inventário, deduplicação)
+    vem do servidor e é aplicada localmente via <code>ReaderConfigStore</code>.
+  </p>
+
+  <h2>13. Estrutura de pastas</h2>
+  <div class="flow">main.py                 composição e bootstrap
+presentation/          CLI
+application/use_cases/ casos de uso
+domain/                entidades, interfaces, TagPresenceFilter
+infrastructure/
+  serial/              porta, parser, Invelion, telemetria
+  api/                 HTTPAPIClient
+  auth/                TokenManager, IntegrityChecker
+  config/              AppConfig, ReaderConfigStore
+  repositories/        SQLite (e MySQL opcional)
+scripts/               init DB, diagnóstico Invelion
+arduino_rfid_rc522.ino firmware modo texto</div>
+
+  <p class="footer">
+    Fonte: código do repositório RFID CLIENTE (main.py, camadas domain/application/infrastructure/presentation).
+    Sem inferências além do que está implementado.
+  </p>
+
+</body>
+</html>
